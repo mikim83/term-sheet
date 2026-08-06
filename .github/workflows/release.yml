@@ -56,9 +56,24 @@ jobs:
           # con el atributo de cuarentena por separado, y al abrir la app te pide
           # aceptar cada librería una a una. La firma ad-hoc (sin certificado de
           # pago de Apple Developer) no elimina el aviso de Gatekeeper al venir de
-          # descarga, pero consolida la verificación en el binario firmado en vez
-          # de una ventana por cada librería suelta.
-          codesign --deep --force --options runtime -s - dist/termsheet/termsheet
+          # descarga, pero consolida la verificación en un único binario firmado
+          # en vez de una ventana por cada librería suelta.
+          #
+          # --onedir de PyInstaller no es un bundle .app real (el ejecutable y
+          # _internal/ son carpetas hermanas, no Contents/MacOS + Contents/Frameworks),
+          # así que `codesign --deep` sobre el ejecutable NO recorre bien _internal/:
+          # hay que firmar cada binario/dylib/so individualmente, de abajo arriba.
+          #
+          # Importante: SIN --options runtime. El framework de Python embebido ya
+          # trae su propia firma de fábrica (con su Team ID). Si el binario principal
+          # activa hardened runtime, macOS exige que todas las librerías cargadas
+          # tengan el mismo Team ID que el ejecutable — como el nuestro es ad-hoc
+          # (sin Team ID), el dlopen del framework de Python falla en tiempo de
+          # ejecución ("different Team IDs"). Sin hardened runtime no se aplica esa
+          # validación y todo carga bien.
+          find dist/termsheet -type f \( -perm -u+x -o -name "*.dylib" -o -name "*.so" \) -print0 \
+            | xargs -0 -I{} codesign --force --sign - "{}"
+          codesign --force --sign - dist/termsheet/termsheet
 
       - name: Empaquetar en zip (Linux/macOS)
         if: runner.os != 'Windows'
