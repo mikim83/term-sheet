@@ -49,6 +49,17 @@ jobs:
         shell: pwsh
         run: ./${{ matrix.build_script }}
 
+      - name: Firmar ad-hoc (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          # Sin firma, Gatekeeper marca cada .dylib/.so del bundle de PyInstaller
+          # con el atributo de cuarentena por separado, y al abrir la app te pide
+          # aceptar cada librería una a una. La firma ad-hoc (sin certificado de
+          # pago de Apple Developer) no elimina el aviso de Gatekeeper al venir de
+          # descarga, pero consolida la verificación en el binario firmado en vez
+          # de una ventana por cada librería suelta.
+          codesign --deep --force --options runtime -s - dist/termsheet/termsheet
+
       - name: Empaquetar en zip (Linux/macOS)
         if: runner.os != 'Windows'
         run: |
