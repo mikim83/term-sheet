@@ -91,6 +91,8 @@ class TermSheetApp(App):
         self.editing = False
         self._editing_coord: tuple[int, int] | None = None
         self.select_mode = False
+        self._point_anchor: tuple[int, int] | None = None
+        self._mouse_anchor_pending: tuple[int, int] | None = None
 
     def compose(self) -> ComposeResult:
         yield Input(id="formula_bar")
@@ -114,8 +116,11 @@ class TermSheetApp(App):
 
     def apply_theme(self) -> None:
         theme = get_theme(self.theme_key)
-        self.query_one(SheetGrid).styles.background = theme.background
-        self.query_one(SheetGrid).styles.color = theme.foreground
+        grid = self.query_one(SheetGrid)
+        grid.styles.background = theme.background
+        grid.styles.color = theme.foreground
+        grid.range_selection_style = f"{theme.selection_fg} on {theme.selection_bg}"
+        self._refresh_selection_highlight()
         status = self.query_one(StatusBar)
         status.styles.background = theme.statusbar_bg
         status.styles.color = theme.statusbar_fg
@@ -200,6 +205,11 @@ class TermSheetApp(App):
 
     def on_data_table_cell_highlighted(self, event) -> None:
         self.refresh_status()
+        # Solo repintamos el resaltado (barrido completo de la grid) si hay
+        # una selección activa — si no, la navegación normal (la inmensa
+        # mayoría de los movimientos de cursor) no paga ese coste.
+        if self.anchor is not None:
+            self._refresh_selection_highlight()
 
     def on_data_table_cell_selected(self, event) -> None:
         if not self.editing:
@@ -212,6 +222,79 @@ class TermSheetApp(App):
             return row, col, row, col
         arow, acol = self.anchor
         return min(row, arow), min(col, acol), max(row, arow), max(col, acol)
+
+    def _refresh_selection_highlight(self) -> None:
+        grid = self.query_one(SheetGrid)
+        r1, c1, r2, c2 = self._selection_bounds()
+        bounds = (r1, c1, r2, c2) if (r1, c1) != (r2, c2) else None
+        grid.refresh_from_sheet(self.workbook.active_sheet, bounds)
+
+    def on_sheet_grid_drag_select(self, event: SheetGrid.DragSelect) -> None:
+        grid = self.query_one(SheetGrid)
+        bar = self.query_one("#formula_bar", Input)
+        point_mode = self.editing and bar.value.startswith("=")
+
+        if point_mode:
+            # "Modo apuntar" al escribir una fórmula: arrastrar/clicar
+            # celdas inserta su referencia (o un rango) en el punto donde
+            # esté el cursor de texto del Input, en vez de escribirla a
+            # mano. Por simplicidad la referencia se inserta al soltar el
+            # ratón (fin del gesto), no en vivo mientras se arrastra.
+            if event.phase == "start":
+                self._point_anchor = (event.row, event.col)
+            grid.move_to(event.row, event.col)
+            if event.phase == "end" and self._point_anchor is not None:
+                r1, c1 = self._point_anchor
+                r2, c2 = event.row, event.col
+                if (r1, c1) == (r2, c2):
+                    ref = coord_to_a1(r1, c1)
+                else:
+                    ref = (
+                        f"{coord_to_a1(min(r1, r2), min(c1, c2))}:"
+                        f"{coord_to_a1(max(r1, r2), max(c1, c2))}"
+                    )
+                bar.insert_text_at_cursor(ref)
+                self._point_anchor = None
+                bar.focus()
+            return
+
+        # Selección de rango normal con el ratón. Importante: en "start" NO
+        # tocamos self.anchor ni movemos el cursor todavía — si lo
+        # hiciéramos, un clic simple (sin arrastre real) movería el cursor
+        # ANTES de que llegue el Click nativo de DataTable, y ese Click
+        # compara la celda pulsada con la posición del cursor para decidir
+        # si es "seleccionar" o "entrar en edición" (el truco de "doble
+        # clic" es en realidad "clicar dos veces la celda ya seleccionada").
+        # Si ya movemos el cursor nosotros, el Click siempre vería
+        # "misma celda" y cualquier clic simple entraría en edición.
+        # Por eso esperamos a un "move" real (a otra celda) para confirmar
+        # que es un arrastre y no un clic suelto.
+        if event.phase == "start":
+            # Un nuevo gesto de ratón siempre reemplaza cualquier selección
+            # anterior (de teclado o de un arrastre previo), igual que en
+            # Excel — pero sin mover el cursor todavía (ver nota arriba).
+            if self.anchor is not None:
+                self.anchor = None
+                self._refresh_selection_highlight()
+            self._mouse_anchor_pending = (event.row, event.col)
+            return
+
+        if event.phase == "move":
+            if self.anchor is None and self._mouse_anchor_pending is not None:
+                self.anchor = self._mouse_anchor_pending
+            grid.move_to(event.row, event.col)
+            self._refresh_selection_highlight()
+            self.refresh_status()
+            return
+
+        # phase == "end": si nunca hubo un "move" real, self.anchor sigue
+        # siendo None — fue un clic simple, así que no hacemos nada y
+        # dejamos que el Click nativo de DataTable actúe como siempre.
+        if self.anchor is not None:
+            grid.move_to(event.row, event.col)
+            self._refresh_selection_highlight()
+            self.refresh_status()
+        self._mouse_anchor_pending = None
 
     # -- editing -------------------------------------------------------------
 
@@ -257,7 +340,9 @@ class TermSheetApp(App):
             event.stop()
             return
         if not self.editing and not self.select_mode and event.key in ("up", "down", "left", "right"):
-            self.anchor = None
+            if self.anchor is not None:
+                self.anchor = None
+                self._refresh_selection_highlight()  # borra el resaltado que hubiera
 
     def _commit_edit(self, value: str) -> None:
         # Usa la celda que estaba siendo editada (guardada al entrar en modo
