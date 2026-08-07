@@ -89,6 +89,7 @@ class TermSheetApp(App):
         self.theme_key = config.load_theme()
         self.anchor: tuple[int, int] | None = None
         self.editing = False
+        self._editing_coord: tuple[int, int] | None = None
         self.select_mode = False
 
     def compose(self) -> ComposeResult:
@@ -221,21 +222,36 @@ class TermSheetApp(App):
         bar = self.query_one("#formula_bar", Input)
         bar.value = sheet.get_raw(row, col)
         self.editing = True
+        self._editing_coord = (row, col)
         bar.focus()
         self.refresh_status()
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         if event.input.id != "formula_bar":
             return
+        row, col = self._editing_coord
         self._commit_edit(event.value)
         grid = self.query_one(SheetGrid)
-        row, col = grid.selected_coord()
         grid.move_to(row + 1, col)
         grid.focus()
+
+    def on_input_blurred(self, event: Input.Blurred) -> None:
+        if event.input.id != "formula_bar":
+            return
+        # Si el usuario hace clic en otra celda (o en cualquier otro widget)
+        # en vez de pulsar Enter/Escape, el Input pierde el foco sin pasar
+        # por on_input_submitted ni por el Escape de on_key — sin este
+        # handler, self.editing se queda pegado en True para siempre y
+        # on_data_table_cell_selected deja de reaccionar a cualquier doble
+        # clic futuro. Confirmamos la edición (como en Excel/Sheets al
+        # hacer clic fuera) en vez de descartarla.
+        if self.editing:
+            self._commit_edit(event.value)
 
     def on_key(self, event) -> None:
         if self.editing and event.key == "escape":
             self.editing = False
+            self._editing_coord = None
             self.query_one(SheetGrid).focus()
             self.refresh_status()
             event.stop()
@@ -244,13 +260,19 @@ class TermSheetApp(App):
             self.anchor = None
 
     def _commit_edit(self, value: str) -> None:
+        # Usa la celda que estaba siendo editada (guardada al entrar en modo
+        # edición), no grid.selected_coord() — si el commit viene de perder
+        # el foco por un clic en otra celda (on_input_blurred), el cursor de
+        # la grid ya se ha movido a esa celda nueva antes de llegar aquí, y
+        # leerlo de nuevo guardaría el texto en la celda equivocada.
         grid = self.query_one(SheetGrid)
-        row, col = grid.selected_coord()
+        row, col = self._editing_coord
         sheet = self.workbook.active_sheet
         self.undo_stack.execute(SetCellCommand(sheet, row, col, value))
         self.engine.recalculate()
         grid.refresh_from_sheet(sheet)
         self.editing = False
+        self._editing_coord = None
         self.refresh_status()
 
     def action_format_cell(self) -> None:
