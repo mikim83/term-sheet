@@ -483,3 +483,152 @@ def test_ctrl_r_with_empty_name_keeps_original():
             return app.workbook.active_sheet.name
 
     assert run(scenario()) == "Hoja1"
+
+
+# -- Ctrl+G (ir a celda) / Ctrl+F (buscar) -----------------------------------
+
+
+def test_ctrl_g_goes_to_a_valid_cell_reference():
+    async def scenario():
+        app = TermSheetApp()
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            grid = app.query_one("SheetGrid")
+            grid.move_to(1, 1)
+            await pilot.press("ctrl+g")
+            await pilot.pause()
+            from textual.widgets import Input
+
+            app.screen.query_one("#dialog_input", Input).value = "D12"
+            await pilot.press("enter")
+            await pilot.pause()
+            await pilot.pause()
+            return grid.selected_coord()
+
+    assert run(scenario()) == (12, 4)
+
+
+def test_ctrl_g_with_invalid_reference_shows_error_and_stays_put():
+    async def scenario():
+        app = TermSheetApp()
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            grid = app.query_one("SheetGrid")
+            grid.move_to(3, 3)
+            await pilot.press("ctrl+g")
+            await pilot.pause()
+            from textual.widgets import Input
+
+            app.screen.query_one("#dialog_input", Input).value = "esto no es una celda"
+            await pilot.press("enter")
+            await pilot.pause()
+            await pilot.pause()
+            return grid.selected_coord()
+
+    # No debe crashear ni moverse — se queda donde estaba.
+    assert run(scenario()) == (3, 3)
+
+
+def test_ctrl_f_finds_a_cell_by_its_content():
+    async def scenario():
+        app = TermSheetApp()
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            sheet = app.workbook.active_sheet
+            sheet.set_raw(5, 3, "presupuesto anual")
+            grid = app.query_one("SheetGrid")
+            grid.move_to(1, 1)
+            await pilot.press("ctrl+f")
+            await pilot.pause()
+            from textual.widgets import Input
+
+            app.screen.query_one("#dialog_input", Input).value = "presupuesto"
+            await pilot.press("enter")
+            await pilot.pause()
+            await pilot.pause()
+            return grid.selected_coord()
+
+    assert run(scenario()) == (5, 3)
+
+
+def test_ctrl_f_with_no_match_does_not_move_the_cursor():
+    async def scenario():
+        app = TermSheetApp()
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            grid = app.query_one("SheetGrid")
+            grid.move_to(2, 2)
+            await pilot.press("ctrl+f")
+            await pilot.pause()
+            from textual.widgets import Input
+
+            app.screen.query_one("#dialog_input", Input).value = "esto no existe en ningun lado"
+            await pilot.press("enter")
+            await pilot.pause()
+            await pilot.pause()
+            return grid.selected_coord()
+
+    assert run(scenario()) == (2, 2)
+
+
+# -- F1 (ayuda) / Ctrl+T (tema) ----------------------------------------------
+
+
+def test_f1_opens_and_closes_help_dialog():
+    async def scenario():
+        app = TermSheetApp()
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            await pilot.press("f1")
+            await pilot.pause()
+            from termsheet.ui.dialogs import HelpDialog
+
+            opened = isinstance(app.screen, HelpDialog)
+            await pilot.press("escape")
+            await pilot.pause()
+            closed = not isinstance(app.screen, HelpDialog)
+            return opened, closed
+
+    opened, closed = run(scenario())
+    assert opened is True
+    assert closed is True
+
+
+def test_ctrl_t_cycles_to_the_next_theme():
+    async def scenario():
+        app = TermSheetApp()
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            theme_before = app.theme_key
+            await pilot.press("ctrl+t")
+            await pilot.pause()
+            await pilot.press("down")
+            await pilot.press("enter")
+            await pilot.pause()
+            await pilot.pause()
+            return theme_before, app.theme_key
+
+    before, after = run(scenario())
+    from termsheet.ui.themes import THEME_ORDER
+
+    expected_idx = (THEME_ORDER.index(before) + 1) % len(THEME_ORDER)
+    assert after == THEME_ORDER[expected_idx]
+    assert after != before
+
+
+def test_ctrl_t_escape_cancels_without_changing_theme():
+    async def scenario():
+        app = TermSheetApp()
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            theme_before = app.theme_key
+            await pilot.press("ctrl+t")
+            await pilot.pause()
+            await pilot.press("down")
+            await pilot.press("escape")
+            await pilot.pause()
+            await pilot.pause()
+            return theme_before, app.theme_key
+
+    before, after = run(scenario())
+    assert after == before

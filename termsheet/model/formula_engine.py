@@ -521,6 +521,22 @@ class Engine:
             fn = FUNCTIONS.get(node.name)
             if fn is None:
                 raise FormulaError("#NAME?")
+            if node.name == "IFERROR":
+                # Caso especial: los argumentos se evalúan "eager" más abajo
+                # (`[self._eval(a, sheet) for a in node.args]`), así que un
+                # error en el PRIMER argumento (p. ej. =IFERROR(1/0, 0) o una
+                # referencia a una celda que ya tiene #error) lanzaría la
+                # excepción ahí mismo y ni siquiera llegaría a ejecutarse
+                # fn_iferror — su comprobación `isinstance(value, FormulaError)`
+                # nunca podría ser cierta por este camino. IFERROR necesita
+                # evaluación perezosa de su primer argumento para poder
+                # capturar el error y devolver el segundo en su lugar.
+                if len(node.args) < 2:
+                    raise FormulaError("#VALUE!")
+                try:
+                    return self._eval(node.args[0], sheet)
+                except FormulaError:
+                    return self._eval(node.args[1], sheet)
             args = [self._eval(a, sheet) for a in node.args]
             return fn(args)
         raise FormulaError("#VALUE!")
