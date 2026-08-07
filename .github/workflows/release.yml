@@ -59,31 +59,17 @@ jobs:
         shell: pwsh
         run: ./${{ matrix.build_script }}
 
-      - name: Firmar ad-hoc (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          # Sin firma, Gatekeeper marca cada .dylib/.so del bundle de PyInstaller
-          # con el atributo de cuarentena por separado, y al abrir la app te pide
-          # aceptar cada librería una a una. La firma ad-hoc (sin certificado de
-          # pago de Apple Developer) no elimina el aviso de Gatekeeper al venir de
-          # descarga, pero consolida la verificación en un único binario firmado
-          # en vez de una ventana por cada librería suelta.
-          #
-          # --onedir de PyInstaller no es un bundle .app real (el ejecutable y
-          # _internal/ son carpetas hermanas, no Contents/MacOS + Contents/Frameworks),
-          # así que `codesign --deep` sobre el ejecutable NO recorre bien _internal/:
-          # hay que firmar cada binario/dylib/so individualmente, de abajo arriba.
-          #
-          # Importante: SIN --options runtime. El framework de Python embebido ya
-          # trae su propia firma de fábrica (con su Team ID). Si el binario principal
-          # activa hardened runtime, macOS exige que todas las librerías cargadas
-          # tengan el mismo Team ID que el ejecutable — como el nuestro es ad-hoc
-          # (sin Team ID), el dlopen del framework de Python falla en tiempo de
-          # ejecución ("different Team IDs"). Sin hardened runtime no se aplica esa
-          # validación y todo carga bien.
-          find dist/termsheet -type f \( -perm -u+x -o -name "*.dylib" -o -name "*.so" \) -print0 \
-            | xargs -0 -I{} codesign --force --sign - "{}"
-          codesign --force --sign - dist/termsheet/termsheet
+      # NOTA sobre la firma en macOS: se probó a firmar ad-hoc (sin certificado
+      # de pago de Apple Developer) para evitar el aviso de Gatekeeper por
+      # cada .dylib/.so del bundle de PyInstaller, pero resultó peor que no
+      # firmar nada — dio dos fallos duros de carga distintos en releases
+      # consecutivos ("different Team IDs" con hardened runtime, y "library
+      # load disallowed by system policy" incluso sin él). Un binario sin
+      # firmar en absoluto solo dispara el aviso normal de Gatekeeper
+      # (solucionable con `xattr -cr` tras descomprimir, ver README), así que
+      # se deja el binario tal cual sale de PyInstaller. La única forma real
+      # de eliminar el aviso del todo es firma con Developer ID + notarización
+      # (cuenta Apple Developer Program de pago) — no implementado aquí.
 
       - name: Empaquetar en zip (Linux/macOS)
         if: runner.os != 'Windows'
