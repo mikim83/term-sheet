@@ -77,12 +77,35 @@ if [ ! -x "$VENV_DIR/bin/python3" ]; then
   "$TMP/python/bin/python3" -m venv "$VENV_DIR"
   "$VENV_DIR/bin/pip" install --upgrade pip --quiet
 
-  step 4 4 "Instalando TermSheet..."
-  "$VENV_DIR/bin/pip" install "$SCRIPT_DIR"/wheelhouse/termsheet-*.whl
+  # Solo aquí, en el venv recién creado, hace falta instalar CON
+  # dependencias (textual/openpyxl/pyperclip) — el paso de más abajo, que
+  # se repite en cada arranque, usa --no-deps a propósito y asume que ya
+  # están instaladas.
+  step 4 4 "Instalando TermSheet y sus dependencias..."
+  "$VENV_DIR/bin/pip" install --quiet "$SCRIPT_DIR"/wheelhouse/termsheet-*.whl
 
   echo
-  echo "Listo. Iniciando TermSheet..."
-  echo
 fi
+
+# Instala/actualiza TermSheet en CADA arranque, no solo en el primero: es un
+# wheel local (sin red, prácticamente instantáneo), pero es necesario para
+# que un release nuevo se refleje de verdad. Si esto viviera dentro del `if`
+# de arriba (junto a la descarga de Python), un usuario que ya tuviera el
+# entorno creado por una versión anterior se quedaría pegado para siempre a
+# la versión de TermSheet que hubiera en ese primer arranque, aunque
+# descargase y ejecutase un release más nuevo — el entorno "ya existía" y
+# todo el bloque se saltaba entero. Pasó de verdad entre 0.3.7 y 0.3.10:
+# Ctrl+I (añadido en 0.3.10) no aparecía porque seguía arrancando el
+# TermSheet instalado en el primer arranque, semanas atrás.
+#
+# --force-reinstall es imprescindible, no cosmético: pyproject.toml fija
+# `version = "0.1.0"` a mano y no sigue los tags de git, así que TODOS los
+# releases empaquetan un wheel con el mismo número de versión aunque el
+# contenido cambie. Sin --force-reinstall, pip ve "ya instalada esa
+# versión" y no toca los archivos — el mismo bug de arriba pero disfrazado,
+# incluso reinstalando en cada arranque. --no-deps evita re-resolver
+# textual/openpyxl/pyperclip (no cambian entre releases de TermSheet),
+# manteniendo esto rápido.
+"$VENV_DIR/bin/pip" install --quiet --force-reinstall --no-deps "$SCRIPT_DIR"/wheelhouse/termsheet-*.whl
 
 exec "$VENV_DIR/bin/termsheet" "$@"
