@@ -65,6 +65,8 @@ HOJAS
 
 VISTA Y AYUDA
   Ctrl+T                Cambiar el tema de color
+  Ctrl+I                Información de la versión: build, commit y
+                        últimos cambios de este ejecutable
   F1                    Esta ayuda · Esc o F1 para cerrar
   Ctrl+Q                Salir del programa
 """
@@ -131,6 +133,55 @@ class HelpDialog(ModalScreen[None]):
 
     def on_key(self, event) -> None:
         if event.key in ("escape", "f1"):
+            self.dismiss(None)
+
+
+class InfoDialog(ModalScreen[None]):
+    """Ctrl+I: versión, commit y últimos cambios del build actual. Los
+    datos vienen de termsheet/_build_info.py, que en un release real
+    genera scripts/generate_build_info.py antes de compilar (ver ese
+    script y .github/workflows/release.yml) — en un checkout de
+    desarrollo se queda con los valores por defecto ("dev")."""
+
+    DEFAULT_CSS = """
+    InfoDialog {
+        align: center middle;
+    }
+    #info_box {
+        width: 70;
+        height: auto;
+        max-height: 90%;
+        border: round $accent;
+        padding: 1 2;
+        background: $surface;
+    }
+    """
+
+    def compose(self) -> ComposeResult:
+        import platform
+
+        from .. import _build_info
+
+        lines = [
+            f"Versión (tag):  {_build_info.VERSION}",
+            f"Commit:         {_build_info.COMMIT}",
+            f"Compilado:      {_build_info.BUILD_DATE}",
+            f"Python:         {platform.python_version()}",
+            f"Plataforma:     {platform.system()} {platform.machine()}",
+            "",
+            "Últimos cambios:",
+        ]
+        if _build_info.RECENT_CHANGES:
+            lines += [f"  • {change}" for change in _build_info.RECENT_CHANGES]
+        else:
+            lines.append("  (sin datos — build de desarrollo, no generado por CI)")
+
+        with Vertical(id="info_box"):
+            yield Label("Información de la versión")
+            yield Static("\n".join(lines))
+
+    def on_key(self, event) -> None:
+        if event.key in ("escape", "ctrl+i"):
             self.dismiss(None)
 
 

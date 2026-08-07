@@ -632,3 +632,49 @@ def test_ctrl_t_escape_cancels_without_changing_theme():
 
     before, after = run(scenario())
     assert after == before
+
+
+# -- Ctrl+I (info de versión/build) ------------------------------------------
+
+
+def test_ctrl_i_opens_and_closes_info_dialog():
+    async def scenario():
+        app = TermSheetApp()
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            await pilot.press("ctrl+i")
+            await pilot.pause()
+            from termsheet.ui.dialogs import InfoDialog
+
+            opened = isinstance(app.screen, InfoDialog)
+            await pilot.press("escape")
+            await pilot.pause()
+            closed = not isinstance(app.screen, InfoDialog)
+            return opened, closed
+
+    opened, closed = run(scenario())
+    assert opened is True
+    assert closed is True
+
+
+def test_ctrl_i_shows_build_info_fields():
+    async def scenario():
+        app = TermSheetApp()
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            await pilot.press("ctrl+i")
+            await pilot.pause()
+            from textual.widgets import Static, Label
+
+            box = app.screen.query_one("#info_box")
+            texts = [
+                str(w.render())
+                for w in box.query(Static)
+                if not isinstance(w, Label)
+            ]
+            return "\n".join(texts)
+
+    content = run(scenario())
+    assert "Versión" in content
+    assert "Commit" in content
+    assert "Python" in content
