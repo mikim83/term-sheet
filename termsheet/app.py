@@ -18,7 +18,7 @@ from .model.formatting import FORMAT_ORDER, label_for
 from .model.formula_engine import Engine
 from .model.undo import BulkSetCommand, SetCellCommand, SetFormatCommand, SetStyleCommand, UndoStack
 from .model.workbook import Workbook
-from .ui.dialogs import CellStyleDialog, ChoiceDialog, HelpDialog, InputDialog
+from .ui.dialogs import CellStyleDialog, ChoiceDialog, HelpDialog, InfoDialog, InputDialog
 from .ui.file_browser import FileBrowserDialog
 from .ui.statusbar import StatusBar
 from .ui.themes import THEME_ORDER, get_theme
@@ -66,6 +66,7 @@ class TermSheetApp(App):
         Binding("ctrl+x", "cut", "Cortar"),
         Binding("ctrl+v", "paste", "Pegar"),
         Binding("f1", "help", "Ayuda"),
+        Binding("ctrl+i", "show_info", "Info versión"),
         Binding("f2", "edit_cell", "Editar"),
         Binding("f8", "toggle_select_mode", "Modo selección"),
         Binding("ctrl+1", "format_cell", "Formato de celda"),
@@ -551,6 +552,9 @@ class TermSheetApp(App):
 
     def action_help(self) -> None:
         self.push_screen(HelpDialog())
+
+    def action_show_info(self) -> None:
+        self.push_screen(InfoDialog())
 
 
 def run() -> None:

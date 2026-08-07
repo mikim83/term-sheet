@@ -127,6 +127,8 @@ Este patrón (crear la app, `run_test()`, `pilot.press(...)`, `pilot.pause()` tr
 
 **Al buscar bugs de UI, prueba también los flujos con ratón, no solo teclado** — el bug real que motivó buena parte de lo anterior (editar+clic-fuera) solo se manifiesta con interacción de ratón; los tests de teclado existentes nunca lo habrían detectado. `tests/test_mouse_selection.py` es la plantilla a seguir para cualquier interacción nueva de ratón.
 
+**Ctrl+I (info de versión/build)**: `termsheet/_build_info.py` trae valores por defecto ("dev") en el repo; `scripts/generate_build_info.py` lo SOBREESCRIBE en CI (paso "Generar info de versión/build" en `release.yml`, antes de compilar cada plataforma) con el tag real, el commit y los últimos 5 mensajes de `git log`, usando `GITHUB_REF_NAME`/`GITHUB_SHA` (con el override manual de `GITHUB_REF_NAME` para el caso `workflow_dispatch`, donde el valor por defecto de GitHub sería la rama, no el tag). Necesita `fetch-depth: 0` en el checkout — con el `fetch-depth: 1` por defecto, `git log -5` solo vería 1 commit. No edites `_build_info.py` a mano ni lo hardcodees con una versión real: si alguna vez necesitas regenerarlo localmente para probar, hazlo con `GITHUB_REF_NAME=vX.Y.Z GITHUB_SHA=$(git rev-parse HEAD) python3 scripts/generate_build_info.py` y luego revierte el archivo (`git checkout -- termsheet/_build_info.py` si ya está trackeado) antes de commitear.
+
 ## Al terminar un cambio
 
 1. Corre `pytest tests/ -q` — deben seguir pasando los tests existentes y cualquiera nuevo que añadas para la función/comportamiento tocado.
