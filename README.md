@@ -6,10 +6,7 @@ Hoja de cálculo de terminal, manejable 100% con teclado, compatible con archivo
 
 En la sección [Releases](https://github.com/mikim83/term-sheet/releases) hay binarios standalone listos para Linux, macOS y Windows (no requieren tener Python instalado) — descarga el `.zip` de tu plataforma, descomprímelo y ejecuta `termsheet` (`termsheet.exe` en Windows). Se generan automáticamente vía GitHub Actions cada vez que se publica un tag `vX.Y.Z`.
 
-**macOS:** el binario no está notarizado por Apple (requeriría una cuenta de pago Apple Developer), así que Gatekeeper puede pedir aceptar cada librería del bundle una por una al abrirlo por primera vez. Si te pasa, ejecuta esto una vez en la carpeta descomprimida y ya no volverá a aparecer:
-```bash
-xattr -cr termsheet
-```
+**macOS:** en vez de un binario compilado (que Gatekeeper bloqueaba pidiendo aceptar cada librería interna una por una, sin arreglo real sin firma de pago de Apple), el `.zip` de macOS trae un lanzador ligero. La primera vez que lo ejecutas necesita conexión a internet: descarga un Python autónomo y las dependencias (verás una barra de progreso), todo dentro de `~/Library/Application Support/TermSheet/`. Los arranques siguientes son instantáneos y no tocan la red. Al no ser un binario compilado, Gatekeeper no interviene en ningún paso.
 
 ## Requisitos
 

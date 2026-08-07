@@ -1,45 +1,41 @@
 #!/usr/bin/env bash
-# Empaqueta TermSheet como ejecutable standalone para macOS usando PyInstaller.
-# Requiere Python 3.10+ instalado (via Homebrew o python.org). Ejecutar desde
-# la raíz del repo:
-#   chmod +x scripts/build_macos.sh && ./scripts/build_macos.sh
+# Empaqueta TermSheet para macOS como un lanzador de shell + wheel, en vez de
+# un binario standalone de PyInstaller.
 #
-# En macOS es habitual que `python3` del PATH sea el de Xcode Command Line
-# Tools (a menudo 3.9, demasiado antiguo) aunque tengas uno más nuevo
-# instalado por Homebrew. Indica cuál usar con la variable PYTHON en vez de
-# tocar el script:
-#   PYTHON=/opt/homebrew/bin/python3.10 ./scripts/build_macos.sh
-# (en Mac Intel suele ser /usr/local/bin/python3.xx en vez de /opt/homebrew/...)
+# PyInstaller embebe el intérprete de Python entero (~30 .dylib/.so de la
+# librería estándar), y Gatekeeper pide aceptar cada uno de esos archivos por
+# separado al venir de una descarga — probado en las versiones 0.3.3-0.3.6 y
+# es un callejón sin salida sin una cuenta de pago de Apple Developer para
+# firmar+notarizar. Como las dependencias de TermSheet (Textual, openpyxl,
+# pyperclip) son 100% Python puro, no hace falta compilar nada: basta con
+# construir el wheel del propio paquete y dejar que el lanzador
+# (scripts/termsheet-launcher-macos.sh) descargue un Python standalone la
+# primera vez que se ejecuta. Ver ese script para el porqué de por qué eso sí
+# evita a Gatekeeper.
+#
+# Ejecutar desde la raíz del repo:
+#   chmod +x scripts/build_macos.sh && ./scripts/build_macos.sh
 
 set -euo pipefail
 
 PYTHON="${PYTHON:-python3}"
 
 echo "Usando intérprete: $PYTHON ($("$PYTHON" --version 2>&1))"
-if ! "$PYTHON" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)'; then
-    echo "ERROR: $PYTHON es más antiguo que 3.10 (requerido por termsheet)." >&2
-    echo "Indica un intérprete más nuevo con la variable PYTHON, ej.:" >&2
-    echo "  PYTHON=/opt/homebrew/bin/python3.10 ./scripts/build_macos.sh" >&2
-    exit 1
-fi
 
-echo "Creando entorno virtual..."
+echo "Creando entorno virtual de build..."
 "$PYTHON" -m venv .venv-build
 
-echo "Instalando dependencias..."
-.venv-build/bin/pip install --upgrade pip
-.venv-build/bin/pip install -e ".[dev]"
+echo "Instalando herramienta de build..."
+.venv-build/bin/pip install --upgrade pip build --quiet
 
-echo "Construyendo termsheet con PyInstaller..."
-.venv-build/bin/pyinstaller \
-    --onedir \
-    --name termsheet \
-    --console \
-    run_termsheet.py
+echo "Construyendo el wheel de termsheet..."
+rm -rf dist
+.venv-build/bin/python -m build --wheel --outdir dist/termsheet/wheelhouse .
 
-echo "Listo. Ejecutable en dist/termsheet/termsheet"
-echo "Se genera una carpeta (no un binario suelto) para que arranque al instante: --onedir evita"
-echo "la auto-extracción de --onefile en cada ejecución (en macOS esto además evita que Gatekeeper"
-echo "re-escanee un binario temporal distinto cada vez, que es la causa más común de arranque lento)."
-echo "Copia toda la carpeta dist/termsheet si la mueves a otro sitio; para tenerlo en el PATH:"
-echo "  ln -s \"\$(pwd)/dist/termsheet/termsheet\" /usr/local/bin/termsheet"
+echo "Copiando el lanzador..."
+cp scripts/termsheet-launcher-macos.sh dist/termsheet/termsheet
+chmod +x dist/termsheet/termsheet
+
+echo "Listo. Paquete en dist/termsheet/ (lanzador + wheel)."
+echo "El primer arranque descarga un Python standalone (necesita red);"
+echo "los siguientes son instantáneos y sin red."

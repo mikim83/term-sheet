@@ -31,7 +31,9 @@ termsheet/
   app.py                  # TermSheetApp: bindings de teclado, orquesta todo lo anterior
 tests/                   # pytest — un archivo por módulo del modelo
 qa_samples/              # .xlsx reales aportados por el usuario, usados como fixtures de QA
-scripts/                 # build_windows.ps1, build_macos.sh, build_linux.sh (PyInstaller)
+scripts/                 # build_windows.ps1, build_linux.sh (PyInstaller); build_macos.sh construye
+                          # un wheel + lanzador (termsheet-launcher-macos.sh) en vez de PyInstaller,
+                          # para evitar los bloqueos de Gatekeeper — ver ese script para el porqué
 ```
 
 El modelo (`model/`) es independiente de Textual a propósito — así se puede testear fórmulas, undo y xlsx sin levantar la UI. Nunca importes Textual dentro de `model/` ni `io/`.
@@ -117,4 +119,4 @@ Este patrón (crear la app, `run_test()`, `pilot.press(...)`, `pilot.pause()` tr
 
 1. Corre `pytest tests/ -q` — deben seguir pasando los tests existentes y cualquiera nuevo que añadas para la función/comportamiento tocado.
 2. Si tocaste teclado o UI, verifica con el patrón headless de arriba el flujo concreto que cambiaste.
-3. Si el cambio afecta al empaquetado (nuevas dependencias en `pyproject.toml`), recuerda que los tres scripts (`build_windows.ps1`, `build_macos.sh`, `build_linux.sh`) instalan desde `pyproject.toml` y apuntan a `run_termsheet.py` (no a `termsheet/app.py` directamente — PyInstaller rompe los imports relativos si apunta al módulo dentro del paquete). No hace falta tocarlos salvo que cambie el punto de entrada.
+3. Si el cambio afecta al empaquetado (nuevas dependencias en `pyproject.toml`): `build_windows.ps1` y `build_linux.sh` usan PyInstaller, instalan desde `pyproject.toml` y apuntan a `run_termsheet.py` (no a `termsheet/app.py` directamente — PyInstaller rompe los imports relativos si apunta al módulo dentro del paquete). `build_macos.sh` no usa PyInstaller: construye el wheel de `termsheet` con `python -m build` (lee `pyproject.toml` igual, entry point `[project.scripts]`) y lo empaqueta junto al lanzador. Ninguno necesita tocarse salvo que cambie el punto de entrada — nuevas dependencias en `pyproject.toml` ya las resuelve `pip install` del wheel (macOS) o PyInstaller (Windows/Linux) automáticamente.
